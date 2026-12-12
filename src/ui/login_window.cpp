@@ -4,575 +4,163 @@
 
 #include "login_window.h"
 
-#include <QDebug>
-#include <QTimer>
-#include <QUrl>
-#include <QFile>
-#include <QLocale>
-#include <QDBusMessage>
-#include <QDBusInterface>
-#include <QDBusMetaType>
-#include <QDBusConnectionInterface>
-#include <QtWebChannel/QWebChannel>
-#include <QWebEngineView>
-#include <QWebEngineProfile>
-#include <QWebEngineSettings>
-#include <QWebEngineScriptCollection>
-#include <QDBusPendingCallWatcher>
-#include <QApplication>
-#include <QScreen>
+#include <QDBusConnection>
+#include <QIcon>
+#include <QLabel>
+#include <QPushButton>
 #include <QVBoxLayout>
-#include <DGuiApplicationHelper>
-#include <DTitlebar>
-#include <DWidgetUtil>
-#include <QNetworkReply>
-#include <string>
-#include "sync_client.h"
-#include "service/authentication_manager.h"
-#include "utils/utils.h"
-#include "login_page.h"
-#include "ipc/deepinid_interface.h"
-#include "ipc/const.h"
+#include <QWidget>
 
-DGUI_USE_NAMESPACE
+#include <DLabel>
+#include <DPushButton>
+#include <DTitlebar>
 
 namespace ddc
 {
 
-extern QNetworkAccessManager manager;
-
-class LoginWindowPrivate
-{
-public:
-    explicit LoginWindowPrivate(LoginWindow *parent)
-        : q_ptr(parent)
-    {
-        Q_Q(LoginWindow);
-        qRegisterMetaType<AuthorizeRequest>("AuthorizeRequest");
-        qRegisterMetaType<AuthorizeResponse>("AuthorizeResponse");
-
-        DeepinIDInterface daemonIf(Const::SyncDaemonService, Const::SyncDaemonPath, QDBusConnection::sessionBus());
-        QVariantMap userinfo = daemonIf.userInfo();
-        this->hasLogin = !userinfo.value("UserID").toString().isEmpty();
-
-        QString clientID = "163296859db7ff8d72010e715ac06bdf6a2a6f87";
-        QString redirectURI = "https://sync.deepinid.deepin.com/oauth/callback";
-        QStringList scopes = {"base", "user:read", "sync", "dstore"};
-        url = utils::authCodeURL(clientID, scopes, redirectURI, "");
-        QUrl::toPercentEncoding(url);
-        QObject::connect(&authMgr, &AuthenticationManager::requestLogin, parent, [=](const AuthorizeRequest &authReq)
-        {
-            // if need login,clean cookie;
-            this->page->runJavaScript(
-                "document.cookie.split(\";\").forEach(function(c) { document.cookie = c.replace(/^ +/, \"\").replace(/=.*/, \"=;expires=\" + new Date().toUTCString() + \";path=/\"); });");
-
-            // sync-daemon在logout时会讲session清空，这里可以不做处理，不然第三方授权登录时会退出系统unionid
-//            this->client.cleanSession();
-
-            url = utils::authCodeURL(
-                authReq.clientID,
-                authReq.scopes,
-                authReq.callback,
-                authReq.state);
-
-            QUrl::toPercentEncoding(url);
-            if(sizeReply->isRunning()) {
-                sizeReply->abort();
-            }
-
-            q->load();
-            Dtk::Widget::moveToCenter(q);
-            q->show();
-        });
-
-        QObject::connect(&authMgr, &AuthenticationManager::authorizeFinished, parent, [=](const AuthorizeResponse &resp)
-        {
-            qDebug() << "window authorize finish:";
-            auto clientCallback = megs.value(resp.req.clientID);
-            qDebug() << resp.req.clientID << clientCallback;
-            // 调用DBUS接口前判断接口是否有效
-            if (nullptr == clientCallback) {
-                qWarning() << "empty clientID" << resp.req.clientID;
-                q_ptr->windowloadingEnd = true;
-                return;
-            }
-
-            if(!clientCallback->isValid())
-            {
-                qDebug() << "sync daemon is quit, try to restart it";
-                clientCallback = new QDBusInterface(clientCallback->service(),
-                                                clientCallback->path(), clientCallback->interface());
-            }
-
-            qInfo() << "Call OnAuthorized:" << resp.code << resp.state;
-            clientCallback->call("OnAuthorized", resp.code, resp.state);
-            this->hasLogin = true;
-            // 加载完后重新刷空白页面
-            page->load(QUrl("about:blank"));
-            parent->hide();
-            q_ptr->windowloadingEnd = true;
-        });
-
-        QObject::connect(&client, &SyncClient::onLogin, parent, [=](
-            const QString &sessionID,
-            const QString &clientID,
-            const QString &code,
-            const QString &state)
-        {
-            qDebug() << "on login";
-            this->hasLogin = true;
-            if(activatorClientID != clientID){
-                this->client.setSession();
-            }
-
-            this->authMgr.onLogin(sessionID, clientID, code, state);
-        });
-
-        QObject::connect(&client, &SyncClient::onCancel, parent, [=](
-            const QString &clientID)
-        {
-            qDebug() << "onCancel";
-            cancelAll(ErrCode::Err_Authorize);
-            q_ptr->windowloadingEnd = true;
-        });
-
-        QObject::connect(&client, &SyncClient::JSIsReady, parent, [=]()
-        {
-            qDebug() << "JS is Ready";
-            this->page->runJavaScript(
-                QString("changeThemeType('%1')").arg(utils::getThemeName()));
-            this->page->runJavaScript(
-                QString("changeActiveColor('%1')").arg(utils::getActiveColor()));
-        });
-    }
-
-    void getWindowSize()
-    {
-        Q_Q(LoginWindow);
-        QString sizeurl = utils::windowSizeURL();
-        sizeReply = manager.get(QNetworkRequest(QUrl(sizeurl)));
-        QObject::connect(sizeReply, QOverload<QNetworkReply::NetworkError>::of(&QNetworkReply::error), q,
-              [=](QNetworkReply::NetworkError code){
-            qInfo() << "reply error:" << code << ", " << sizeReply->errorString();
-        });
-        QObject::connect(sizeReply, &QNetworkReply::finished, q, [=]{
-            qInfo() << "size reply finish";
-            QByteArray data = sizeReply->readAll();
-            qInfo() << "read window size:" << data;
-            QJsonParseError error;
-            QJsonDocument jsonDoc = QJsonDocument::fromJson(data, &error);
-            if(jsonDoc.isNull()) {
-                qInfo() << error.errorString();
-            }
-            else {
-                QJsonObject jsonObj = jsonDoc.object();
-                QJsonObject clientObj = jsonObj["client"].toObject();
-                int width = clientObj["width"].toInt();
-                int height = clientObj["height"].toInt() + q->titlebar()->height();
-                qInfo() << "resize windows:" << width << height;
-                q->resize(width, height);
-                Dtk::Widget::moveToCenter(q);
-            }
-        });
-    }
-
-    void cancelAll(const int errCode)
-    {
-        Q_Q(LoginWindow);
-        authMgr.cancel();
-
-        if (client.userInfo().value("UserID").toLongLong() <= 0) {
-            for (const auto &id: megs.keys()) {
-                cancel(id);
-                cancel1(id,errCode);
-                megs.remove(id);
-            }
-        }
-
-        if(ErrCode::Err_LoginPageLoad != errCode){
-            //页面隐藏前界面刷为空白： 1. 再次打开时，避免show登录界面然后再刷新一遍的效果；2. 避免show出来时,显示之前界面中用户名密码记录，再刷新登录界面
-            this->page->load(QUrl("about:blank"));
-            q->hide();
-        }
-    }
-
-    void cancel(const QString &clientID)
-    {
-        auto clientCallback = megs.value(clientID);
-        qDebug() << "cancel:" << clientID << clientCallback;
-
-        // Interface接口有效时才需要调用OnCancel函数
-        if (nullptr == clientCallback || !clientCallback->isValid()) {
-            qWarning() << "empty clientID" << clientID;
-            return;
-        }
-
-        clientCallback->call(QDBus::Block, "OnCancel");
-        qDebug() << "call" << clientCallback;
-
-    }
-
-    void cancel1(const QString &clientID,const int errCode)
-    {
-        auto clientCallback = megs.value(clientID);
-        qDebug() << Q_FUNC_INFO << clientID << clientCallback;
-
-        // Interface接口有效时才需要调用OnCancel函数
-        if (nullptr == clientCallback || !clientCallback->isValid()) {
-            qWarning() << "empty clientID" << clientID;
-            return;
-        }
-
-        //当client主动关闭 （AuthTerm）的时候，不再回调应用的OnCancel，以免client关闭后又被重新拉起，复杂化处理逻辑
-        if(ErrCode::Err_CloseClient != errCode){
-            clientCallback->call(QDBus::Block, "OnCancelCode",QVariant(errCode));
-            qDebug() << "call" << clientCallback;
-        }
-    }
-
-    QString url;
-    LoginPage *page;
-
-    SyncClient client;
-    AuthenticationManager authMgr;
-
-    QNetworkReply *sizeReply;
-
-    bool hasLogin = false;
-    QMap<QString, QDBusInterface *> megs;
-
-    LoginWindow *q_ptr;
-    Q_DECLARE_PUBLIC(LoginWindow)
-
-    //unsigned int authorizationState;
-    const QString activatorClientID = "73560e1f5fcecea6af107d7aa638e3be8b8aa97f";
-};
+namespace {
+const char *kService = "com.deepin.sync.Daemon";
+const char *kPath = "/com/deepin/deepinid";
+const char *kInterface = "com.deepin.deepinid";
+}
 
 LoginWindow::LoginWindow(QWidget *parent)
     : Dtk::Widget::DMainWindow(parent)
-    , dd_ptr(new LoginWindowPrivate(this))
-    , m_loginView(new LoginView(this))
+    , m_daemon(new DeepinIDInterface(kService, kPath, QDBusConnection::sessionBus(), this))
 {
-    Q_D(LoginWindow);
-
-    QFile scriptFile(":/qtwebchannel/qwebchannel.js");
-    scriptFile.open(QIODevice::ReadOnly);
-    QString apiScript = QString::fromLatin1(scriptFile.readAll());
-    scriptFile.close();
-    QWebEngineScript script;
-    script.setSourceCode(apiScript);
-    script.setName("qwebchannel.js");
-    script.setWorldId(QWebEngineScript::MainWorld);
-    script.setInjectionPoint(QWebEngineScript::DocumentCreation);
-    script.setRunsOnSubFrames(false);
-    QWebEngineProfile::defaultProfile()->scripts()->insert(script);
-
-    this->titlebar()->setTitle("");
-    this->titlebar()->setIcon(QIcon::fromTheme("deepin-id"));
+    titlebar()->setTitle("星火通行证");
+    titlebar()->setIcon(QIcon::fromTheme("deepin-id"));
+    titlebar()->setMenuVisible(false);
     setWindowFlags(Qt::Window);
+    resize(420, 420);
 
-    auto flag = windowFlags();
-    flag &= ~Qt::WindowMinMaxButtonsHint;
-    flag |= Qt::WindowStaysOnTopHint;
-    setWindowFlags(flag);
-    this->titlebar()->setMenuVisible(false);
-    this->titlebar()->setMenuDisabled(true);
-    // TODO: workaround for old version dtk, remove as soon as possible.
-    this->titlebar()->setDisableFlags(Qt::WindowSystemMenuHint);
-    this->titlebar()->setBackgroundTransparent(true);
+    auto *central = new QWidget(this);
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(32, 24, 32, 32);
+    layout->setSpacing(16);
 
-    auto machineID = d->client.machineID();
-    auto *wuri = new WebUrlRequestInterceptor();
-    wuri->setHeader({
-                        {"X-Machine-ID", machineID.toLatin1()}
-                    });
-    QWebEngineProfile::defaultProfile()->setRequestInterceptor(wuri);
+    auto *icon = new QLabel(central);
+    icon->setPixmap(QIcon::fromTheme("deepin-id").pixmap(72, 72));
+    icon->setAlignment(Qt::AlignCenter);
 
-    auto *channel = new QWebChannel(this);
-    channel->registerObject("client", &d->client);
+    auto *title = new Dtk::Widget::DLabel(central);
+    title->setText("Spark Pass");
+    title->setAlignment(Qt::AlignCenter);
+    QFont titleFont = title->font();
+    titleFont.setPointSize(20);
+    titleFont.setBold(true);
+    title->setFont(titleFont);
 
-    d->page = new LoginPage(this);
-    d->page->setWebChannel(channel);
+    auto *hint = new Dtk::Widget::DLabel(central);
+    hint->setText("使用星火通行证登录，在已授权设备之间同步 GXDE 设置。");
+    hint->setWordWrap(true);
+    hint->setAlignment(Qt::AlignCenter);
+    hint->setEnabled(false);
 
-    connect(Dtk::Gui::DGuiApplicationHelper::instance(),&Dtk::Gui::DGuiApplicationHelper::themeTypeChanged,
-        this, [=](Dtk::Gui::DGuiApplicationHelper::ColorType themeType) {
-        Q_UNUSED(themeType)
-        d->page->runJavaScript(
-            QString("changeThemeType('%1')").arg(utils::getThemeName()));
-    });
+    m_status = new Dtk::Widget::DLabel(central);
+    m_status->setAlignment(Qt::AlignCenter);
+    m_status->setWordWrap(true);
+
+    m_login = new Dtk::Widget::DPushButton("使用星火通行证登录", central);
+    m_logout = new Dtk::Widget::DPushButton("退出登录", central);
+
+    layout->addWidget(icon);
+    layout->addWidget(title);
+    layout->addWidget(hint);
+    layout->addSpacing(8);
+    layout->addWidget(m_status);
+    layout->addWidget(m_login);
+    layout->addWidget(m_logout);
+    layout->addStretch(1);
+
+    setCentralWidget(central);
+
+    connect(m_login, &QPushButton::clicked, this, &LoginWindow::onLoginClicked);
+    connect(m_logout, &QPushButton::clicked, this, &LoginWindow::onLogoutClicked);
 
     QDBusConnection::sessionBus().connect(
-        "org.deepin.dde.Appearance1",
-        "/org/deepin/dde/Appearance1",
-        "org.freedesktop.DBus.Properties",
-        QLatin1String("PropertiesChanged"),
-        this,
-        SLOT(syncAppearanceProperties(QString,QMap<QString,QVariant>,QStringList)));
+        kService, kPath, kInterface, "UserInfoChanged", this,
+        SLOT(onUserInfoChanged(QVariantMap)));
+    QDBusConnection::sessionBus().connect(
+        kService, kPath, kInterface, "IsLoginChanged", this,
+        SLOT(onUserInfoChanged(QVariantMap)));
 
-    connect(&d->client, &SyncClient::prepareClose, this, [&]()
-    {
-        this->close();
-        this->windowloadingEnd = true;
-    });
-
-    connect(&d->client, &SyncClient::requestHide, this, [&]()
-    {
-        this->hide();
-        this->windowloadingEnd = true;
-    });
-
-    QWidget *centerWidget = new QWidget;
-    QVBoxLayout *mainlayout = new QVBoxLayout;
-    mainlayout->setMargin(0);
-    centerWidget->setLayout(mainlayout);
-    setCentralWidget(centerWidget);
-
-    m_loginView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    mainlayout->addWidget(m_loginView);
-    //auto view = new LoginView(this);
-    m_loginView->setPage(d->page);
-    //this->setCentralWidget(view);
-    m_loginView->setFocus();
-    m_loginView->page()->setBackgroundColor(DGuiApplicationHelper::instance()->applicationPalette().background().color());
-
-//    updateClient = new UpdateClient(this);
-//    updateClient->moveToThread(QCoreApplication::instance()->thread());
-
-    connect(DGuiApplicationHelper::instance(),&DGuiApplicationHelper::themeTypeChanged,
-            this, [=](DGuiApplicationHelper::ColorType themeType) {
-        switch (themeType) {
-        case DGuiApplicationHelper::DarkType:
-            m_loginView->page()->setBackgroundColor(DGuiApplicationHelper::instance()->applicationPalette().background().color());
-            break;
-        case DGuiApplicationHelper::UnknownType:
-        case DGuiApplicationHelper::LightType:
-        default:
-            m_loginView->page()->setBackgroundColor(DGuiApplicationHelper::instance()->applicationPalette().background().color());
-            break;
-        }
-    });
-
-    connect(m_loginView, &QWebEngineView::renderProcessTerminated, [=](QWebEnginePage::RenderProcessTerminationStatus status, int exitCode){
-        qInfo() << "render process terminated:" << status << exitCode;
-    }); //捕获renderProcessTerminated信号，重启render
-
-    connect(d->page, &QWebEnginePage::loadStarted, this, [=]()
-    {
-        this->pageLoadOK = true;
-        qDebug() << "load started ok";
-    });
-    connect(d->page, &QWebEnginePage::loadFinished, this, [=](bool ok)
-    {
-        Q_D(LoginWindow);
-        qDebug() << "load finished:" << ok;
-
-        if (!ok) {
-            QNetworkConfigurationManager mgr;
-            QString oauthURI = "https://login.deepin.org";
-
-            if (!qEnvironmentVariableIsEmpty("DEEPINID_OAUTH_URI")) {
-                oauthURI = qgetenv("DEEPINID_OAUTH_URI");
-            }
-
-            if(!mgr.isOnline()) {
-                d->page->load(QUrl(
-                                  QString("qrc:/web/network_error.html?%1").
-                                  arg(utils::getDeviceType()))
-                              );
-            }else {
-                QHostInfo::lookupHost(oauthURI,this,SLOT(onLookupHost(QHostInfo)));
-            }
-            this->pageLoadOK = false;
-            d->cancelAll(ErrCode::Err_LoginPageLoad);
-        }
-
-        this->windowloadingEnd = true;
-    });
-    connect(d->page, &QWebEnginePage::loadProgress, this, [=](int progress)
-    {
-        qDebug() << "load progress:" << progress;
-    });
-
-    connect(this, &LoginWindow::loadError, this, &LoginWindow::onLoadError, Qt::QueuedConnection);
-
-    login1_Manager_ifc_ = new DBusLogin1Manager(
-        "org.freedesktop.login1",
-        "/org/freedesktop/login1",
-        QDBusConnection::systemBus(), this);
-
-    connect(login1_Manager_ifc_, &DBusLogin1Manager::PrepareForShutdown,
-            this, &LoginWindow::onSystemDown);
-
-    resize(380, 550 + this->titlebar()->height());
-    QTimer::singleShot(100, this, SLOT(setFocus()));
-    d->getWindowSize();
+    refresh();
 }
 
 LoginWindow::~LoginWindow() = default;
 
 void LoginWindow::setURL(const QString &url)
 {
-    Q_D(LoginWindow);
-    d->url = url;
-}
-
-void LoginWindow::onLookupHost(QHostInfo host)
-{
-    Q_D(LoginWindow);
-
-    if (host.error() != QHostInfo::NoError) {
-        qDebug() << "Lookup failed:" << host.errorString();
-        //Remote server error
-        d->page->load(QUrl("qrc:/web/service_error.html?" + utils::getDeviceType()));
-    }else {
-        //If the local network and remote server connection is normal ,but QWebEnginePage::loadFinished is not ok.
-        d->page->load(QUrl("qrc:/web/unknow_error.html?" + utils::getDeviceType()));
-    }
-
-    this->windowloadingEnd = true;
-}
-
-void LoginWindow::syncAppearanceProperties(QString str, QMap<QString, QVariant> map, QStringList list)
-{
-    Q_D(LoginWindow);
-    Q_UNUSED(str);
-    Q_UNUSED(list);
-
-    if(map.contains("QtActiveColor"))
-        d->page->runJavaScript(
-                    QString("changeActiveColor('%1')").arg(map.value("QtActiveColor").toString()));
-
-    if(map.contains("StandardFont"))
-        d->page->runJavaScript(
-                    QString("changeStandardFont('%1')").arg(map.value("StandardFont").toString()));
-}
-
-void LoginWindow::onSystemDown(bool isReady)
-{
-    if(isReady){
-        qWarning() << "The operating system prepare for shutdown !";
-        qApp->quit();
-    }
+    Q_UNUSED(url)
 }
 
 void LoginWindow::load()
 {
-    Q_D(LoginWindow);
-    qDebug() << d->url;
-    //d->page->load(QUrl(d->url));
-    m_loginView->setUrl(d->url);
+    refresh();
 }
 
-void LoginWindow::Authorize(const QString &clientID,
-                            const QStringList &scopes,
-                            const QString &callback,
-                            const QString &state)
+void LoginWindow::refresh()
 {
-    Q_D(LoginWindow);
+    QVariantMap info;
+    if (m_daemon->isValid()) {
+        info = m_daemon->userInfo();
+    }
 
-    // 界面已显示，请求的验证还未完成
-    if (isVisible()) {
-        // 如果窗口最小化了，则还原显示
-        if (!isActiveWindow()) {
-            activateWindow();
-        }
-        raise();
+    const QString username = info.value("Username").toString();
+    m_loggedIn = !username.isEmpty();
+
+    if (m_loggedIn) {
+        m_status->setText(QString("已登录：%1").arg(username));
+        m_login->hide();
+        m_logout->show();
+        setWindowTitle(QString("星火通行证 - %1").arg(username));
+    } else {
+        m_status->setText("当前未登录");
+        m_login->show();
+        m_logout->hide();
+        setWindowTitle("星火通行证");
+    }
+}
+
+void LoginWindow::onUserInfoChanged(const QVariantMap &info)
+{
+    Q_UNUSED(info)
+    refresh();
+}
+
+void LoginWindow::onLoginClicked()
+{
+    if (!m_daemon->isValid()) {
+        m_status->setText("同步守护进程未运行，请检查 Spark Pass 同步服务。");
         return;
     }
-
-    if(this->windowloadingEnd == true){
-        this->windowloadingEnd = false;
-    }else {
-        if (clientID_last == clientID) {
-            qDebug() << " MY_Warning: Same twice Authorize";
-            return;
-        }
-    }
-
-    // 打开客户端直接监测更新
-//    this->updateClient->checkForUpdate();
-    qDebug() << "requestAuthorize" << clientID << scopes << callback << state;
-    d->authMgr.requestAuthorize(AuthorizeRequest{
-                                    clientID, scopes, callback, state
-                                });
-    clientID_last = clientID;
-//    if (!this->updateClient->isInstartSuccess()) {
-//        qDebug() << " INSTART FAIL TRY AGAIN ";
-//    }
-//    if (!d->hasLogin)
-//        this->show();
+    m_status->setText("正在等待浏览器授权…");
+    m_daemon->Login();
 }
 
-void LoginWindow::AuthTerm(const QString &clientID)
+void LoginWindow::onLogoutClicked()
 {
-    Q_D(LoginWindow);
-
-    if(!d->megs.contains(clientID) || (clientID == ""))
-        return;
-
-    std::string curClientID = d->megs.firstKey().toStdString();
-    std::string reqClientID = clientID.toStdString();
-
-    if(curClientID == reqClientID){
-        d->cancelAll(ErrCode::Err_CloseClient);
-    }else{
-        d->megs.remove(clientID);
-        d->authMgr.delAuthReq(clientID);
+    if (m_daemon->isValid()) {
+        m_daemon->Logout();
     }
+    refresh();
 }
 
-void LoginWindow::LoadPage(const QString &pageUrl)
+void LoginWindow::Register(const QString &, const QString &, const QString &, const QString &)
 {
-    setURL(pageUrl);
-    load();
-
-    DTK_NAMESPACE::Widget::moveToCenter(this);
-    if(windowState() == Qt::WindowMinimized) {
-        showNormal();
-    }
-    else {
-        show();
-    }
-    // 如果窗口最小化了，则还原显示
-    if (!isActiveWindow()) {
-        activateWindow();
-    }
-
-    raise();
 }
 
-void LoginWindow::onLoadError()
+void LoginWindow::Authorize(const QString &, const QStringList &, const QString &, const QString &)
 {
-    Q_D(LoginWindow);
-    qDebug() << "load error page";
-    d->page->load(QUrl("qrc:/web/unknow_error.html?" + utils::getDeviceType()));
 }
 
-void LoginWindow::Register(const QString &clientID,
-                           const QString &service, const QString &path,
-                           const QString &interface)
+void LoginWindow::AuthTerm(const QString &)
 {
-    Q_D(LoginWindow);
-    // TODO: memory leak
-    qDebug() << "register" << clientID << service << path << interface;
-    auto dbusIfc = new QDBusInterface(service, path, interface);
-
-    // Interface接口有效时才缓存列表
-    if (!d->megs.contains(clientID) && dbusIfc->isValid()) {
-        d->megs.insert(clientID, dbusIfc);
-    }
 }
 
-void LoginWindow::closeEvent(QCloseEvent *event)
+void LoginWindow::LoadPage(const QString &)
 {
-    Q_D(LoginWindow);
-    m_loginView->close();
-    if(this->pageLoadOK)
-        d->cancelAll(ErrCode::Err_CloseLoginWindow);
-    else
-        d->cancelAll(ErrCode::Err_CloseClient);
-
-    QWidget::closeEvent(event);
 }
 
 }

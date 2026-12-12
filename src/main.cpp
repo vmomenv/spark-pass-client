@@ -7,6 +7,7 @@
 #include <QDBusConnection>
 #include <QSurfaceFormat>
 #include <QProcess>
+#include <QCommandLineParser>
 
 #include <DApplication>
 #include <DLog>
@@ -143,9 +144,9 @@ int main(int argc, char **argv)
 
     if (parser.isSet(bootstrap)) {
         lw.setURL(parser.value(bootstrap));
-        lw.load();
-        lw.show();
     }
+    lw.load();
+    lw.show();
 
     QLoggingCategory::setFilterRules(QLatin1String("*.*.debug=false"));
 

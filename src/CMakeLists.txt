@@ -20,7 +20,7 @@ add_definitions("-DQT_MESSAGELOGCONTEXT")
 add_compile_definitions(CVERSION="${CVERSION}")
 
 # Qt Config
-find_package(Qt5 REQUIRED COMPONENTS Core DBus Gui WebChannel WebEngineCore WebEngineWidgets Widgets LinguistTools)
+find_package(Qt5 REQUIRED COMPONENTS Core DBus Gui Widgets LinguistTools)
 
 find_package(Dtk REQUIRED COMPONENTS Widget)
 # DtkConfig
@@ -29,12 +29,6 @@ find_package(Dtk REQUIRED COMPONENTS Widget)
 set(CLIENT_FILES
         ui/login_window.h
         ui/login_window.cpp
-        ui/sync_client.h
-        ui/sync_client.cpp
-        ui/login_page.h
-        ui/login_page.cpp
-        ui/login_view.h
-        ui/login_view.cpp
         utils/utils.cpp
         utils/utils.h
         utils/hardwareinfo.h
@@ -46,11 +40,6 @@ set(CLIENT_FILES
         ipc/dbuslogin1manager.cpp
         ipc/dbusvariant.h
         ipc/dbusvariant.cpp
-        service/session.h
-        service/session.cpp
-        service/authentication_manager.cpp
-        service/authentication_manager.h
-        service/authorize.h
         main.cpp)
 
 add_executable(deepin-deepinid-client ${CLIENT_FILES} resource/resource.qrc)
@@ -88,9 +77,7 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/resource/privacy
 
 target_link_libraries(deepin-deepinid-client
               Qt5::Widgets
-              Qt5::WebChannel
               Qt5::DBus
-              Qt5::WebEngineWidgets
               Dtk::Widget)
 
 add_dependencies(deepin-deepinid-client update-qm)
