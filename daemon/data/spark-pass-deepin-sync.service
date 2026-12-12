@@ -1,0 +1,14 @@
+[Unit]
+Description=Spark Pass Deepin Sync Daemon
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=com.deepin.sync.Daemon
+ExecStart=/usr/lib/deepin-deepinid-daemon/deepin-deepinid-daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

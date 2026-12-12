@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=com.deepin.sync.Daemon
+Exec=/usr/lib/deepin-deepinid-daemon/deepin-deepinid-daemon
