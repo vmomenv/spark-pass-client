@@ -130,7 +130,8 @@ func (o *syncObject) IsOnline() (bool, *godbus.Error) {
 	return o.service.session.IsOnline(), nil
 }
 
-func (o *syncObject) Register(_ string, _ string) *godbus.Error {
+func (o *syncObject) Register(sender godbus.Sender, name string, path string) *godbus.Error {
+	o.service.session.Register(name, string(sender), path)
 	return nil
 }
 

@@ -59,6 +59,7 @@ func (f *fakeSession) SwitcherSet(name string, enabled bool) error {
 	return nil
 }
 func (f *fakeSession) SetSession(map[string]godbus.Variant) error { return nil }
+func (f *fakeSession) Register(string, string, string)            {}
 func (f *fakeSession) Snapshot() (IntString, uint64)              { return f.state, f.last }
 
 func TestServiceContract(t *testing.T) {

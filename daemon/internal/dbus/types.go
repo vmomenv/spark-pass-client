@@ -42,6 +42,7 @@ type Session interface {
 	SwitcherDump() string
 	SwitcherGet(name string) bool
 	SwitcherSet(name string, enabled bool) error
+	Register(name, service, path string)
 	SetSession(values map[string]godbus.Variant) error
 	Snapshot() (IntString, uint64)
 }
