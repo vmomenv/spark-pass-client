@@ -43,7 +43,7 @@ type storedUserInfo struct {
 func userInfoFromStored(stored storedUserInfo) map[string]godbus.Variant {
 	info := map[string]godbus.Variant{
 		"Username": godbus.MakeVariant(stored.Username),
-		"UserID":   godbus.MakeVariant(stored.UserID),
+		"UserID":   godbus.MakeVariant(strconv.FormatInt(stored.UserID, 10)),
 		"Region":   godbus.MakeVariant(stored.Region),
 		"Sub":      godbus.MakeVariant(stored.Sub),
 	}
@@ -86,6 +86,11 @@ type Manager struct {
 }
 
 func New(cfg config.Config, store credentials.Store, registry *modules.Registry, syncState *state.State, logger *slog.Logger) *Manager {
+	snapshot := syncState.Snapshot()
+	loginState := dbus.IntString{State: dbus.StateSuccess, Description: "idle"}
+	if snapshot.LastSync == 0 {
+		loginState = dbus.IntString{State: dbus.StateSyncing, Description: "idle"}
+	}
 	manager := &Manager{
 		cfg:        cfg,
 		store:      store,
@@ -93,7 +98,8 @@ func New(cfg config.Config, store credentials.Store, registry *modules.Registry,
 		state:      syncState,
 		logger:     logger,
 		userInfo:   map[string]godbus.Variant{},
-		loginState: dbus.IntString{State: dbus.StateSyncing, Description: "idle"},
+		loginState: loginState,
+		lastSync:   uint64(snapshot.LastSync),
 	}
 	manager.Browser = func(target string) error {
 		return exec.Command("xdg-open", target).Start()
@@ -442,7 +448,7 @@ func (m *Manager) setUserInfo(claims map[string]any, sub string) {
 
 	info := map[string]godbus.Variant{
 		"Username": godbusVariant(username),
-		"UserID":   godbusVariant(numericID(sub)),
+		"UserID":   godbusVariant(strconv.FormatInt(numericID(sub), 10)),
 		"Region":   godbusVariant("CN"),
 		"Sub":      godbusVariant(sub),
 	}
@@ -662,7 +668,7 @@ func numericID(sub string) int64 {
 	for i := 0; i < 7; i++ {
 		value = (value << 8) | int64(sum[i])
 	}
-	return value & math.MaxInt64
+	return value & math.MaxInt32
 }
 
 func firstString(claims map[string]any, keys ...string) string {
