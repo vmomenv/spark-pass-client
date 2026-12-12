@@ -161,10 +161,18 @@ func (s *State) SetLastSync(seconds int64) {
 	s.LastSync = seconds
 }
 
-func (s *State) Snapshot() State {
+type Snapshot struct {
+	Enabled   bool
+	Modules   map[string]bool
+	Revision  map[string]int64
+	LocalHash map[string]string
+	LastSync  int64
+}
+
+func (s *State) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	copy := State{
+	copy := Snapshot{
 		Enabled:   s.Enabled,
 		Modules:   map[string]bool{},
 		Revision:  map[string]int64{},

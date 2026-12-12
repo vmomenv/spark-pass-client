@@ -107,7 +107,7 @@ func TestUserInfoMappingAndSessionValues(t *testing.T) {
 	if got := info["Region"].Value(); got != "CN" {
 		t.Fatalf("Region = %v", got)
 	}
-	if _, ok := info["UserID"].Value().(int64); !ok {
+	if _, ok := info["UserID"].Value().(string); !ok {
 		t.Fatalf("UserID type = %T", info["UserID"].Value())
 	}
 	if _, ok := info["Email"].Value().(string); !ok {
@@ -149,7 +149,7 @@ func TestUserInfoSurvivesRestart(t *testing.T) {
 	if got := info["Username"].Value(); got != "Momen" {
 		t.Fatalf("Username = %v", got)
 	}
-	if _, ok := info["UserID"].Value().(int64); !ok {
+	if _, ok := info["UserID"].Value().(string); !ok {
 		t.Fatalf("UserID type = %T", info["UserID"].Value())
 	}
 }
