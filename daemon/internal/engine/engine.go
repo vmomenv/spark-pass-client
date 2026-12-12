@@ -100,7 +100,22 @@ func (e *Engine) syncModule(ctx context.Context, module string) error {
 	storedHash := e.State.HashFor(module)
 	revision := e.State.RevisionFor(module)
 
-	if storedHash == "" || localHash != storedHash {
+	if storedHash == "" {
+		remote, err := e.API.Get(ctx, module)
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			if err := e.Modules.Write(ctx, module, remote.Data); err != nil {
+				return err
+			}
+			e.State.SetRevision(module, remote.Revision, hash(remote.Data))
+			return nil
+		}
+		return e.upload(ctx, module, local, revision)
+	}
+
+	if localHash != storedHash {
 		return e.upload(ctx, module, local, revision)
 	}
 

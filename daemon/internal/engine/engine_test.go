@@ -90,6 +90,30 @@ func TestUploadsLocalConfigurationWhenRemoteMissing(t *testing.T) {
 	}
 }
 
+func TestNewDeviceAdoptsRemoteConfiguration(t *testing.T) {
+	local := json.RawMessage(`{"version":"1.0","value":1}`)
+	remote := json.RawMessage(`{"version":"1.0","value":9}`)
+	apiClient := &fakeAPI{remote: map[string]*api.Record{
+		"appearance": {Module: "appearance", Revision: 4, Data: remote},
+	}}
+	moduleClient := &fakeModules{local: map[string]json.RawMessage{"appearance": local}, written: map[string]json.RawMessage{}}
+	engine := &Engine{API: apiClient, Modules: moduleClient, State: newState("appearance")}
+
+	outcome := engine.SyncOnce(context.Background())
+	if len(outcome.Failed) != 0 {
+		t.Fatalf("failed = %v", outcome.Failed)
+	}
+	if string(moduleClient.written["appearance"]) != string(remote) {
+		t.Fatalf("new device did not adopt remote config: %s", moduleClient.written["appearance"])
+	}
+	if len(apiClient.puts) != 0 {
+		t.Fatalf("new device uploaded local config: %+v", apiClient.puts)
+	}
+	if engine.State.RevisionFor("appearance") != 4 {
+		t.Fatalf("revision = %d", engine.State.RevisionFor("appearance"))
+	}
+}
+
 func TestLocalChangeRetriesAfterConflict(t *testing.T) {
 	local := json.RawMessage(`{"version":"1.0","value":2}`)
 	apiClient := &fakeAPI{conflict: true}
