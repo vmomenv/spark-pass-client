@@ -79,6 +79,11 @@ func (r *Registry) Register(name, service, path string) {
 	r.endpoints[name] = Endpoint{Name: name, Service: service, Path: path}
 }
 
+func IsKnown(name string) bool {
+	_, ok := fallback[name]
+	return ok
+}
+
 func (r *Registry) Endpoint(name string) (Endpoint, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

@@ -41,7 +41,7 @@ type Outcome struct {
 }
 
 func (e *Engine) SyncOnce(ctx context.Context) Outcome {
-	if e.State == nil || !e.State.Enabled {
+	if e.State == nil || !e.State.IsEnabled() {
 		return Outcome{State: dbus.IntString{State: dbus.StateSuccess, Description: "disabled"}}
 	}
 

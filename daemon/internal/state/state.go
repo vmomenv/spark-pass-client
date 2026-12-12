@@ -72,7 +72,7 @@ func (s *State) Save() error {
 	if s.path == "" {
 		return nil
 	}
-	return s.SaveAs(s.path)
+	return s.writeLocked()
 }
 
 func (s *State) SaveAs(path string) error {
@@ -110,6 +110,18 @@ func (s *State) writeLocked() error {
 		return err
 	}
 	return os.Rename(name, s.path)
+}
+
+func (s *State) IsEnabled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Enabled
+}
+
+func (s *State) SetEnabled(enabled bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Enabled = enabled
 }
 
 func (s *State) SetModule(name string, enabled bool) {
