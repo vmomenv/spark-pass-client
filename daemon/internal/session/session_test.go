@@ -125,6 +125,35 @@ func TestUserInfoMappingAndSessionValues(t *testing.T) {
 	}
 }
 
+func TestUserInfoSurvivesRestart(t *testing.T) {
+	manager, _ := testManager(t)
+	manager.setUserInfo(map[string]any{
+		"name":    "Momen",
+		"email":   "tester@example.com",
+		"picture": "https://example.com/avatar.png",
+		"sub":     "uuid-1",
+	}, "uuid-1")
+
+	restarted := New(manager.cfg, manager.store, modules.NewRegistry(nil), manager.state, slog.Default())
+	restarted.Restore(t.Context())
+
+	info := restarted.UserInfo()
+	if len(info) == 0 {
+		t.Fatal("user info was not restored")
+	}
+	for key, value := range info {
+		if value.Value() == nil {
+			t.Fatalf("restored %s has nil value", key)
+		}
+	}
+	if got := info["Username"].Value(); got != "Momen" {
+		t.Fatalf("Username = %v", got)
+	}
+	if _, ok := info["UserID"].Value().(int64); !ok {
+		t.Fatalf("UserID type = %T", info["UserID"].Value())
+	}
+}
+
 func TestLogoutWithoutSessionIsSafe(t *testing.T) {
 	manager, _ := testManager(t)
 	manager.Browser = func(string) error { return nil }

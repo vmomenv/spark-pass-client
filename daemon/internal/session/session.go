@@ -31,6 +31,31 @@ import (
 
 var ErrNotLoggedIn = errors.New("not logged in")
 
+type storedUserInfo struct {
+	Username string `json:"username"`
+	UserID   int64  `json:"user_id"`
+	Region   string `json:"region"`
+	Sub      string `json:"sub"`
+	Email    string `json:"email,omitempty"`
+	Avatar   string `json:"avatar,omitempty"`
+}
+
+func userInfoFromStored(stored storedUserInfo) map[string]godbus.Variant {
+	info := map[string]godbus.Variant{
+		"Username": godbus.MakeVariant(stored.Username),
+		"UserID":   godbus.MakeVariant(stored.UserID),
+		"Region":   godbus.MakeVariant(stored.Region),
+		"Sub":      godbus.MakeVariant(stored.Sub),
+	}
+	if stored.Email != "" {
+		info["Email"] = godbus.MakeVariant(stored.Email)
+	}
+	if stored.Avatar != "" {
+		info["Avatar"] = godbus.MakeVariant(stored.Avatar)
+	}
+	return info
+}
+
 type Manager struct {
 	cfg      config.Config
 	store    credentials.Store
@@ -97,7 +122,10 @@ func (m *Manager) Restore(ctx context.Context) {
 		}
 	}
 	if raw, err := m.store.Get("user_info"); err == nil && raw != "" {
-		_ = json.Unmarshal([]byte(raw), &m.userInfo)
+		var stored storedUserInfo
+		if json.Unmarshal([]byte(raw), &stored) == nil {
+			m.userInfo = userInfoFromStored(stored)
+		}
 	}
 	online := m.refreshToken != ""
 	m.mu.Unlock()
@@ -111,10 +139,21 @@ func (m *Manager) Restore(ctx context.Context) {
 func (m *Manager) refreshInBackground() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := m.ensureAccessToken(ctx); err != nil {
+	access, err := m.ensureAccessToken(ctx)
+	if err != nil {
 		m.logger.Warn("restore token refresh failed", "error", err)
 		return
 	}
+	client, err := m.oidcClient(ctx)
+	if err != nil {
+		return
+	}
+	claims, err := client.UserInfo(ctx, access)
+	if err != nil {
+		m.logger.Warn("restore userinfo failed", "error", err)
+		return
+	}
+	m.setUserInfo(claims, firstString(claims, "sub"))
 	m.publishUserInfo()
 }
 
@@ -311,6 +350,9 @@ func (m *Manager) UserInfo() map[string]godbus.Variant {
 	defer m.mu.Unlock()
 	copy := make(map[string]godbus.Variant, len(m.userInfo))
 	for key, value := range m.userInfo {
+		if value.Value() == nil {
+			continue
+		}
 		copy[key] = value
 	}
 	return copy
@@ -411,11 +453,21 @@ func (m *Manager) setUserInfo(claims map[string]any, sub string) {
 		info["Avatar"] = godbusVariant(avatar)
 	}
 
+	stored := storedUserInfo{
+		Username: username,
+		UserID:   numericID(sub),
+		Region:   "CN",
+		Sub:      sub,
+		Email:    email,
+		Avatar:   avatar,
+	}
+
 	m.mu.Lock()
 	m.userInfo = info
-	raw, _ := json.Marshal(info)
 	m.mu.Unlock()
-	_ = m.store.Set("user_info", string(raw))
+	if raw, err := json.Marshal(stored); err == nil {
+		_ = m.store.Set("user_info", string(raw))
+	}
 }
 
 func (m *Manager) publishUserInfo() {
