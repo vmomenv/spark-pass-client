@@ -6,7 +6,7 @@
 ## 安装
 
 ```bash
-cd <workspace>/spark-pass-client
+cd <workspace>/spark-pass-deepin-client
 go build ./daemon/...
 sudo daemon/scripts/install-dev.sh
 systemctl --user daemon-reload
@@ -39,7 +39,7 @@ gdbus call --session --dest com.deepin.sync.Daemon \
 
 截图（本机）：
 
-- `/tmp/cc-final-login.png`：Cloud Sync 显示已登录用户 `tester`
+- `/tmp/cc-final-login.png`：Cloud Sync 显示已登录用户 `example`
 - `/tmp/cc-lastsync2.png`：显示“上次同步时间：2026-12-12 20:25”，自动同步开关开启，全部模块开关显示为开启
 
 实测步骤：
