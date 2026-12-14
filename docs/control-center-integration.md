@@ -6,7 +6,7 @@
 ## 安装
 
 ```bash
-cd <workspace>/spark-pass-deepin-client
+cd <workspace>/spark-pass-client
 go build ./daemon/...
 sudo daemon/scripts/install-dev.sh
 systemctl --user daemon-reload
