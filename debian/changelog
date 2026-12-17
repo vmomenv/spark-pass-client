@@ -1,3 +1,10 @@
+deepin-deepinid-client (7.0.3) unstable; urgency=medium
+
+  * Replace Deepin ID web login with Spark Pass daemon login
+  * Drop Qt WebEngine and WebChannel runtime dependencies
+
+ -- vmomenv <vmomenv@gmail.com>  Thu, 17 Dec 2026 10:25:07 +0800
+
 deepin-deepinid-client (7.0.2gxde1) UNRELEASED; urgency=medium
 
   * fix: dialog name should not be uosid

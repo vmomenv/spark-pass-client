@@ -1,24 +1,19 @@
 Source: deepin-deepinid-client
 Section: net
 Priority: optional
-Maintainer: Iceyer <me@iceyer.net>
+Maintainer: vmomenv <vmomenv@gmail.com>
 Build-Depends: debhelper (>= 10),
  cmake,
  libdtkwidget-dev,
  libdtkgui-dev,
- libqt5webchannel5-dev,
- qtwebengine5-dev,
  pkg-config,
  qttools5-dev-tools,
  qttools5-dev,
- libdframeworkdbus-dev,
 Standards-Version: 4.1.2
-Homepage: https://www.deepin.org
-#Vcs-Git: https://anonscm.debian.org/git/collab-maint/deepin-sync-client.git
-#Vcs-Browser: https://anonscm.debian.org/cgit/collab-maint/deepin-sync-client.git
+Homepage: https://gitee.com/spark-store-project/spark-pass-client
 
 Package: deepin-deepinid-client
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, libdframeworkdbus2
-Description: client to login deepin sync account
- Deepin user can login with DeepinID oauth
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Spark Pass login client for GXDE Deepin ID
+ Spark Pass login window replacing the legacy Deepin ID web login.
