@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/default.mk
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	mkdir -p debian/bin
+	go build -trimpath -ldflags="-s -w" -o debian/bin/spark-pass-deepin-sync-daemon ./cmd/spark-pass-deepin-sync-daemon
+	go build -trimpath -ldflags="-s -w" -o debian/bin/spark-pass-sync ./cmd/spark-pass-sync
+
+override_dh_auto_install:
+	install -Dm755 debian/bin/spark-pass-deepin-sync-daemon debian/spark-pass-sync-daemon/usr/lib/deepin-deepinid-daemon/deepin-deepinid-daemon
+	install -Dm755 debian/bin/spark-pass-sync debian/spark-pass-sync-daemon/usr/bin/spark-pass-sync
+	install -Dm644 data/com.deepin.sync.Daemon.service debian/spark-pass-sync-daemon/usr/share/dbus-1/services/com.deepin.sync.Daemon.service
+	install -Dm644 data/com.deepin.deepinid.service debian/spark-pass-sync-daemon/usr/share/dbus-1/services/com.deepin.deepinid.service
+	install -Dm644 data/spark-pass-deepin-sync.service debian/spark-pass-sync-daemon/usr/lib/systemd/user/spark-pass-deepin-sync.service

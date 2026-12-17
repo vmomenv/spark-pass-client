@@ -1,0 +1,17 @@
+Source: spark-pass-sync-daemon
+Section: net
+Priority: optional
+Maintainer: vmomenv <vmomenv@gmail.com>
+Build-Depends: debhelper (>= 10),
+ golang-go,
+ ca-certificates,
+Standards-Version: 4.1.2
+Homepage: https://gitee.com/spark-store-project/spark-pass-client
+
+Package: spark-pass-sync-daemon
+Architecture: any
+Depends: ${misc:Depends}, libc6, ca-certificates
+Recommends: gnome-keyring, xdg-utils, libnotify-bin
+Description: Spark Pass GXDE/Deepin settings sync daemon
+ Session-level Go daemon implementing com.deepin.sync.Daemon and
+ com.deepin.deepinid, syncing DDE settings and Wi-Fi through Spark Pass.
