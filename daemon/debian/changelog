@@ -1,3 +1,9 @@
+spark-pass-sync-daemon (0.1.3) unstable; urgency=medium
+
+  * Prefer Wayland adapters when legacy DDE sync endpoints are unavailable
+
+ -- vmomenv <vmomenv@gmail.com>  Fri, 18 Dec 2026 11:35:00 +0800
+
 spark-pass-sync-daemon (0.1.2) unstable; urgency=medium
 
   * Add Wayland adapters for peripherals, dock, screensaver and screen edges
