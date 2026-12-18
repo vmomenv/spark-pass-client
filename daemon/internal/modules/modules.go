@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"time"
 
 	godbus "github.com/godbus/dbus/v5"
 )
@@ -92,29 +91,23 @@ func (r *Registry) Endpoint(name string) (Endpoint, bool) {
 }
 
 func (r *Registry) Read(ctx context.Context, name string) (json.RawMessage, error) {
-	endpoint, ok := r.Endpoint(name)
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrUnavailable, name)
-	}
-
-	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	var data []byte
-	err := r.conn.Object(endpoint.Service, godbus.ObjectPath(endpoint.Path)).
-		CallWithContext(callCtx, SyncConfigInterface+".Get", 0).
-		Store(&data)
-	if err != nil {
-		if isUnavailable(err) {
-			return nil, fmt.Errorf("%w: %s", ErrUnavailable, name)
+	if r.preferWayland(ctx, name) {
+		data, err := r.readWayland(ctx, name)
+		if err != nil {
+			return nil, err
 		}
-		return nil, fmt.Errorf("read %s: %w", name, err)
+		return canonicalizeJSON(data)
 	}
 
-	if !json.Valid(data) {
-		return nil, fmt.Errorf("read %s: endpoint returned invalid JSON", name)
+	data, err := r.readEndpointRaw(ctx, name)
+	if err != nil {
+		return nil, err
 	}
-	return json.RawMessage(data), nil
+
+	if name == "network" {
+		return filterNetworkPayload(data)
+	}
+	return canonicalizeJSON(data)
 }
 
 func (r *Registry) Write(ctx context.Context, name string, data json.RawMessage) error {
@@ -122,22 +115,23 @@ func (r *Registry) Write(ctx context.Context, name string, data json.RawMessage)
 		return fmt.Errorf("write %s: invalid JSON", name)
 	}
 
-	endpoint, ok := r.Endpoint(name)
-	if !ok {
-		return fmt.Errorf("%w: %s", ErrUnavailable, name)
+	if r.preferWayland(ctx, name) {
+		return r.writeWayland(ctx, name, data)
 	}
 
-	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	if err := r.conn.Object(endpoint.Service, godbus.ObjectPath(endpoint.Path)).
-		CallWithContext(callCtx, SyncConfigInterface+".Set", 0, []byte(data)).Err; err != nil {
-		if isUnavailable(err) {
-			return fmt.Errorf("%w: %s", ErrUnavailable, name)
+	if name == "network" {
+		local, err := r.readEndpointRaw(ctx, name)
+		if err != nil {
+			return err
 		}
-		return fmt.Errorf("write %s: %w", name, err)
+		merged, err := mergeNetworkPayload(local, data)
+		if err != nil {
+			return fmt.Errorf("merge network: %w", err)
+		}
+		return r.writeEndpointRaw(ctx, name, merged)
 	}
-	return nil
+
+	return r.writeEndpointRaw(ctx, name, data)
 }
 
 func isUnavailable(err error) bool {
