@@ -79,6 +79,9 @@ type Manager struct {
 	syncMu sync.Mutex
 	stop   chan struct{}
 
+	notifyMu         sync.Mutex
+	lastDeviceNotify time.Time
+
 	service *dbus.Service
 
 	// Browser is overridable in tests.
@@ -319,6 +322,9 @@ func (m *Manager) SetSession(values map[string]godbus.Variant) error {
 }
 
 func (m *Manager) SyncNow() {
+	if !m.state.IsEnabled() {
+		return
+	}
 	if !m.syncMu.TryLock() {
 		return
 	}
@@ -548,7 +554,7 @@ func (m *Manager) ensureDevice(ctx context.Context, accessToken string) error {
 	credentials, err := client.RegisterDevice(ctx, hostname, "linux", recovery, "")
 	if err != nil {
 		if errors.Is(err, api.ErrDeviceApprovalRequired) {
-			notify("需要旧设备批准或恢复码：设置 SPARK_PASS_SYNC_RECOVERY_CODE 后重试")
+			m.notifyDeviceRequired()
 		}
 		return err
 	}
@@ -652,6 +658,16 @@ func revokeRefreshToken(cfg config.Config, token string) {
 	if err == nil {
 		response.Body.Close()
 	}
+}
+
+func (m *Manager) notifyDeviceRequired() {
+	m.notifyMu.Lock()
+	defer m.notifyMu.Unlock()
+	if time.Since(m.lastDeviceNotify) < 30*time.Minute {
+		return
+	}
+	m.lastDeviceNotify = time.Now()
+	notify("需要旧设备批准或恢复码：设置 SPARK_PASS_SYNC_RECOVERY_CODE 后重试")
 }
 
 func notify(message string) {

@@ -10,6 +10,7 @@ import (
 
 	"spark-pass-deepin-sync-daemon/internal/config"
 	"spark-pass-deepin-sync-daemon/internal/credentials"
+	"spark-pass-deepin-sync-daemon/internal/dbus"
 	"spark-pass-deepin-sync-daemon/internal/modules"
 	"spark-pass-deepin-sync-daemon/internal/state"
 
@@ -151,6 +152,18 @@ func TestUserInfoSurvivesRestart(t *testing.T) {
 	}
 	if _, ok := info["UserID"].Value().(string); !ok {
 		t.Fatalf("UserID type = %T", info["UserID"].Value())
+	}
+}
+
+func TestSyncNowDoesNothingWhenDisabled(t *testing.T) {
+	manager, _ := testManager(t)
+	manager.setLoginState(dbus.IntString{State: dbus.StateSuccess, Description: "idle"})
+
+	manager.SyncNow()
+
+	state, _ := manager.Snapshot()
+	if state.State != dbus.StateSuccess {
+		t.Fatalf("disabled SyncNow changed state to %+v", state)
 	}
 }
 
