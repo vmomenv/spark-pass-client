@@ -54,12 +54,9 @@ func (r *Registry) preferWayland(ctx context.Context, name string) bool {
 	}
 
 	switch name {
-	case "peripherals":
-		return r.serviceOwned(ctx, wlcomInputService)
-	case "dock":
-		return r.serviceOwned(ctx, gxdeDockService)
-	case "screensaver":
-		return r.serviceOwned(ctx, screensaverService)
+	case "peripherals", "dock", "screensaver":
+		// The legacy DDE services are not exported in a GXDE Wayland session.
+		return true
 	case "screen_edge":
 		_, err := exec.LookPath("gxde-requ-setter")
 		return err == nil
