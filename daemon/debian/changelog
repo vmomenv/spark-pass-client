@@ -1,3 +1,10 @@
+spark-pass-sync-daemon (0.1.2) unstable; urgency=medium
+
+  * Add Wayland adapters for peripherals, dock, screensaver and screen edges
+  * Filter personal Wi-Fi profiles and merge them without dropping enterprise profiles
+
+ -- vmomenv <vmomenv@gmail.com>  Fri, 18 Dec 2026 11:20:00 +0800
+
 spark-pass-sync-daemon (0.1.1) unstable; urgency=medium
 
   * Skip sync work when auto sync is disabled
