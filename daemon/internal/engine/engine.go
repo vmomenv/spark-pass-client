@@ -106,10 +106,14 @@ func (e *Engine) syncModule(ctx context.Context, module string) error {
 			return err
 		}
 		if remote != nil {
-			if err := e.Modules.Write(ctx, module, remote.Data); err != nil {
+			data, err := modules.CanonicalizeJSON(remote.Data)
+			if err != nil {
 				return err
 			}
-			e.State.SetRevision(module, remote.Revision, hash(remote.Data))
+			if err := e.Modules.Write(ctx, module, data); err != nil {
+				return err
+			}
+			e.State.SetRevision(module, remote.Revision, hash(data))
 			return nil
 		}
 		return e.upload(ctx, module, local, revision)
@@ -127,10 +131,14 @@ func (e *Engine) syncModule(ctx context.Context, module string) error {
 		return nil
 	}
 
-	if err := e.Modules.Write(ctx, module, remote.Data); err != nil {
+	data, err := modules.CanonicalizeJSON(remote.Data)
+	if err != nil {
 		return err
 	}
-	e.State.SetRevision(module, remote.Revision, hash(remote.Data))
+	if err := e.Modules.Write(ctx, module, data); err != nil {
+		return err
+	}
+	e.State.SetRevision(module, remote.Revision, hash(data))
 	return nil
 }
 

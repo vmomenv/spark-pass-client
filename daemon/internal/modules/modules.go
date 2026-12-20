@@ -149,3 +149,9 @@ func isUnavailable(err error) bool {
 	}
 	return strings.Contains(dbusErr.Name, "ServiceUnknown")
 }
+
+// CanonicalizeJSON normalizes a JSON object so hashes are stable across
+// serde implementations.
+func CanonicalizeJSON(data json.RawMessage) (json.RawMessage, error) {
+	return canonicalizeJSON(data)
+}

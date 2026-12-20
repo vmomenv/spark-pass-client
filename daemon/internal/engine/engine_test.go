@@ -103,7 +103,11 @@ func TestNewDeviceAdoptsRemoteConfiguration(t *testing.T) {
 	if len(outcome.Failed) != 0 {
 		t.Fatalf("failed = %v", outcome.Failed)
 	}
-	if string(moduleClient.written["appearance"]) != string(remote) {
+	expected, err := modules.CanonicalizeJSON(remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(moduleClient.written["appearance"]) != string(expected) {
 		t.Fatalf("new device did not adopt remote config: %s", moduleClient.written["appearance"])
 	}
 	if len(apiClient.puts) != 0 {
@@ -150,7 +154,11 @@ func TestAppliesRemoteRevisionWhenLocalUnchanged(t *testing.T) {
 	if len(outcome.Failed) != 0 {
 		t.Fatalf("failed = %v", outcome.Failed)
 	}
-	if string(moduleClient.written["appearance"]) != string(remote) {
+	expected, err := modules.CanonicalizeJSON(remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(moduleClient.written["appearance"]) != string(expected) {
 		t.Fatalf("written = %s", moduleClient.written["appearance"])
 	}
 	if engine.State.RevisionFor("appearance") != 2 {
