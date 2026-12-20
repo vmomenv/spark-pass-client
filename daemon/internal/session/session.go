@@ -335,7 +335,12 @@ func (m *Manager) SyncNow() {
 
 	access, err := m.ensureAccessToken(ctx)
 	if err != nil {
-		m.setLoginState(dbus.IntString{State: dbus.StateFailed, Description: "auth_failed"})
+		if errors.Is(err, ErrNotLoggedIn) || errors.Is(err, oidc.ErrRefreshRejected) {
+			m.setLoginState(dbus.IntString{State: dbus.StateFailed, Description: "auth_failed"})
+		} else {
+			m.logger.Warn("sync token refresh failed", "error", err)
+			m.setLoginState(dbus.IntString{State: dbus.StateFailed, Description: "sync_failed"})
+		}
 		return
 	}
 	deviceToken, _ := m.store.Get("device_token")
@@ -528,7 +533,9 @@ func (m *Manager) ensureAccessToken(ctx context.Context) (string, error) {
 	}
 	tokens, err := client.Refresh(ctx, refresh)
 	if err != nil {
-		m.clearSession()
+		if errors.Is(err, oidc.ErrRefreshRejected) {
+			m.clearSession()
+		}
 		return "", err
 	}
 	m.saveTokens(tokens)

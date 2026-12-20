@@ -1,3 +1,11 @@
+spark-pass-sync-daemon (0.1.5) unstable; urgency=medium
+
+  * Keep the login session when a token refresh fails due to a transient
+    network or server error; only clear it when the server rejects the token
+  * Report sync_failed instead of auth_failed for transient refresh failures
+
+ -- vmomenv <vmomenv@gmail.com>  Sun, 20 Dec 2026 21:35:00 +0800
+
 spark-pass-sync-daemon (0.1.4) unstable; urgency=medium
 
   * Canonicalize remote JSON payloads before hashing and applying them to

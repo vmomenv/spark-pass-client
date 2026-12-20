@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,6 +18,11 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 )
+
+// ErrRefreshRejected indicates the authorization server permanently rejected
+// the refresh token (for example invalid_grant or a revoked session). Transient
+// network and server errors must not be treated as a rejected session.
+var ErrRefreshRejected = errors.New("refresh token rejected")
 
 type TokenSet struct {
 	AccessToken  string
@@ -185,6 +191,12 @@ func (c *Client) Refresh(ctx context.Context, refreshToken string) (*TokenSet, e
 	source := c.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken})
 	token, err := source.Token()
 	if err != nil {
+		var retrieve *oauth2.RetrieveError
+		if errors.As(err, &retrieve) &&
+			(retrieve.ErrorCode == "invalid_grant" ||
+				(retrieve.Response != nil && (retrieve.Response.StatusCode == http.StatusBadRequest || retrieve.Response.StatusCode == http.StatusUnauthorized))) {
+			return nil, fmt.Errorf("%w: %v", ErrRefreshRejected, err)
+		}
 		return nil, fmt.Errorf("refresh access token: %w", err)
 	}
 
